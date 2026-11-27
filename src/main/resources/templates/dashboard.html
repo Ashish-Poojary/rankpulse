@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="'RankPulse · ' + ${domain}">RankPulse</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+    <link rel="stylesheet" th:href="@{/css/style.css}">
+</head>
+<body>
+<main class="container">
+
+    <header>
+        <div class="header-top">
+            <div class="brand-row">
+                <img class="brand-logo" th:src="@{/favicon.svg}" alt="" width="24" height="24">
+                <span class="brand">Rank<span>Pulse</span></span>
+                <span class="meta-badge" th:if="${!#strings.isEmpty(device)}" th:text="${device}">desktop</span>
+                <span class="meta-badge" th:if="${!#strings.isEmpty(country)}" th:text="${#strings.toUpperCase(country)}">US</span>
+            </div>
+        </div>
+        <h1 th:text="${domain}">example.com</h1>
+
+        <nav class="domain-tabs" th:if="${allDomains.size() > 1}" aria-label="Tracked domains">
+            <a th:each="d : ${allDomains}"
+               th:href="@{/(domain=${d})}"
+               th:text="${d}"
+               th:classappend="${d == domain} ? 'active' : ''"
+               class="domain-tab">example.com</a>
+        </nav>
+    </header>
+
+    <div class="error" th:if="${error}" th:text="${error}">Something went wrong.</div>
+
+    <section class="card alerts" th:if="${rows.?[alert != null].size() > 0}">
+        <h2>Alerts</h2>
+        <ul>
+            <li th:each="row : ${rows}" th:if="${row.alert != null}">
+                <strong th:text="${row.keyword}">keyword</strong> <span th:text="${row.alert}">entered the top 10</span>
+            </li>
+        </ul>
+    </section>
+
+    <section class="card">
+        <form class="add-keyword" th:action="@{/keywords}" method="post">
+            <input type="text" name="domain" th:value="${domain}" class="domain-input"
+                   placeholder="Domain, e.g. baeldung.com" maxlength="120" aria-label="Domain" required>
+            <input type="text" name="keyword" placeholder="Add a keyword, e.g. spring boot tutorial"
+                   maxlength="100" aria-label="Keyword" required autofocus>
+            <button type="submit">Track</button>
+        </form>
+
+        <div class="competitors-bar">
+            <form class="add-competitor" th:action="@{/competitors}" method="post">
+                <input type="hidden" name="ownerDomain" th:value="${domain}">
+                <input type="text" name="competitorDomain"
+                       placeholder="Add competitor domain (0 extra credits), e.g. spring.io"
+                       maxlength="120" aria-label="Competitor domain" required>
+                <button type="submit" class="btn-secondary">Add Competitor</button>
+            </form>
+
+            <div class="competitor-chips" th:if="${!competitors.isEmpty()}">
+                <span class="chip-label">Comparing against:</span>
+                <form class="chip" th:each="comp : ${competitors}" th:action="@{/competitors/delete}" method="post">
+                    <input type="hidden" name="ownerDomain" th:value="${domain}">
+                    <input type="hidden" name="competitorDomain" th:value="${comp}">
+                    <span th:text="${comp}">spring.io</span>
+                    <button type="submit" class="chip-remove" title="Remove competitor" aria-label="Remove competitor">×</button>
+                </form>
+            </div>
+        </div>
+
+        <p class="empty" th:if="${rows.isEmpty()}">
+            No keywords yet for <strong th:text="${domain}">example.com</strong>. Add the searches your customers type into Google.
+        </p>
+
+        <div class="table-wrap" th:if="${!rows.isEmpty()}">
+            <table>
+                <thead>
+                <tr>
+                    <th>Keyword</th>
+                    <th class="num">Position</th>
+                    <th class="num">Change</th>
+                    <th th:if="${!competitors.isEmpty()}">Competitors</th>
+                    <th class="num">Action</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="row : ${rows}">
+                    <td th:text="${row.keyword}">spring boot tutorial</td>
+                    <td class="num position" th:text="${row.position == null} ? '100+' : '#' + ${row.position}">#7</td>
+                    <td class="num change" th:text="${row.change}"
+                        th:classappend="${row.change.startsWith('▲')} ? 'up' : (${row.change.startsWith('▼')} ? 'down' : '')">▲ 3</td>
+                    <td th:if="${!competitors.isEmpty()}">
+                        <div class="comp-ranks">
+                            <span class="comp-pill" th:each="cr : ${row.competitorRanks}">
+                                <span class="comp-name" th:text="${cr.domain}">spring.io</span>
+                                <strong th:text="${cr.position == null} ? '100+' : '#' + ${cr.position}">#1</strong>
+                                <span class="comp-change" th:if="${!#strings.isEmpty(cr.change)}"
+                                      th:text="${cr.change}"
+                                      th:classappend="${cr.change.startsWith('▲')} ? 'up' : (${cr.change.startsWith('▼')} ? 'down' : '')">▲ 1</span>
+                            </span>
+                        </div>
+                    </td>
+                    <td class="num">
+                        <form class="inline-form" th:action="@{/keywords/delete}" method="post">
+                            <input type="hidden" name="domain" th:value="${domain}">
+                            <input type="hidden" name="keyword" th:value="${row.keyword}">
+                            <button type="submit" class="btn-delete">Delete</button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="card" th:if="${!days.isEmpty()}">
+        <h2>Position over time</h2>
+        <div class="chart"><canvas id="chart"></canvas></div>
+    </section>
+
+</main>
+
+<th:block th:if="${!days.isEmpty()}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js"></script>
+    <script th:inline="javascript">
+        const days = /*[[${days}]]*/ [];
+        const lines = /*[[${lines}]]*/ {};
+
+        new Chart(document.getElementById('chart'), {
+            type: 'line',
+            data: {
+                labels: days,
+                datasets: Object.entries(lines).map(([keyword, positions]) => ({label: keyword, data: positions, tension: 0.25}))
+            },
+            options: {
+                maintainAspectRatio: false,
+                // #1 belongs at the top
+                scales: {y: {reverse: true, min: 1, ticks: {precision: 0}}}
+            }
+        });
+    </script>
+</th:block>
+</body>
+</html>
